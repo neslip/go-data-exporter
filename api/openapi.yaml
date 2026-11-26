@@ -1,0 +1,152 @@
+openapi: 3.0.3
+info:
+  title: Data Lake Exporter API
+  version: 1.0.0
+  description: Starts and tracks asynchronous multi-tenant exports to S3.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        "204":
+          description: Healthy
+  /exports:
+    post:
+      summary: Start an export job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenants]
+              properties:
+                tenants:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+                domains:
+                  type: array
+                  description: Defaults to every enabled domain
+                  items:
+                    type: string
+                    enum: [orders, payments, shipments]
+      responses:
+        "202":
+          description: Job accepted. Poll the Location header.
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      summary: List jobs, newest first
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+  /exports/{id}:
+    get:
+      summary: Get a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          $ref: "#/components/responses/Error"
+components:
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    enum: [bad_request, invalid_input, domain_disabled, not_found, internal]
+                  message:
+                    type: string
+  schemas:
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [running, succeeded, partial, failed, cancelled]
+        tenants:
+          type: array
+          items:
+            type: string
+        domains:
+          type: array
+          items:
+            type: string
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        manifest_key:
+          type: string
+        error:
+          type: string
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Task"
+    Task:
+      type: object
+      properties:
+        tenant:
+          type: string
+        domain:
+          type: string
+        key:
+          type: string
+        rows:
+          type: integer
+        pages:
+          type: integer
+        bytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        duration_ms:
+          type: integer
+          format: int64
+        error:
+          type: string

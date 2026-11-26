@@ -1,0 +1,45 @@
+services:
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: s3
+    ports:
+      - "4566:4566"
+    volumes:
+      - ./scripts/localstack:/etc/localstack/init/ready.d
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal s3 ls s3://datalake"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  source-api:
+    build: .
+    entrypoint: ["/app/source-api"]
+    environment:
+      PORT: "8090"
+      FAIL_RATE: "0.1"
+      ROWS_PER_TENANT: "1200"
+    ports:
+      - "8090:8090"
+
+  exporter:
+    build: .
+    environment:
+      PORT: "8080"
+      SOURCE_URL: http://source-api:8090
+      SINK: s3
+      S3_BUCKET: datalake
+      S3_ENDPOINT: http://localstack:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      EXPORT_WORKERS: "4"
+      EXPORT_PAGE_SIZE: "500"
+    ports:
+      - "8080:8080"
+    depends_on:
+      localstack:
+        condition: service_healthy
+      source-api:
+        condition: service_started
